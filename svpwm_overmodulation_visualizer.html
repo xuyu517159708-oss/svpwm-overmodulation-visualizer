@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SVPWM Overmodulation Visualizer</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121932;
+      --panel2: #182142;
+      --text: #eaf0ff;
+      --muted: #9fb0df;
+      --accent: #7cc7ff;
+      --accent2: #8dffb3;
+      --warn: #ffd27a;
+      --danger: #ff8f8f;
+      --line: #30406e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, Arial, sans-serif;
+      background: linear-gradient(180deg, #09101f, #0d1430 55%, #0b1020);
+      color: var(--text);
+    }
+    .wrap {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+    }
+    p.sub {
+      margin: 0 0 18px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 16px;
+    }
+    .card {
+      background: rgba(18,25,50,0.92);
+      border: 1px solid rgba(100,120,190,0.25);
+      border-radius: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+      overflow: hidden;
+    }
+    .card .hd {
+      padding: 14px 16px;
+      background: rgba(255,255,255,0.03);
+      border-bottom: 1px solid rgba(100,120,190,0.22);
+      font-weight: 700;
+    }
+    .card .bd { padding: 16px; }
+    .controls label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .controls .row {
+      margin-bottom: 14px;
+    }
+    select, input[type="range"], button {
+      width: 100%;
+    }
+    select, button {
+      background: var(--panel2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 700;
+      transition: transform 0.12s ease, background 0.2s ease;
+    }
+    button:hover { transform: translateY(-1px); }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .value {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      background: radial-gradient(circle at center, rgba(30,42,82,0.45), rgba(13,19,37,0.92));
+    }
+    #planeCanvas { height: 700px; }
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap: 8px 14px;
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+    .leg-item { display: flex; align-items: center; gap: 8px; }
+    .swatch { width: 18px; height: 4px; border-radius: 99px; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .stat {
+      padding: 10px 12px;
+      border: 1px solid rgba(100,120,190,0.22);
+      border-radius: 12px;
+      background: rgba(255,255,255,0.03);
+    }
+    .stat .k { color: var(--muted); font-size: 12px; }
+    .stat .v { margin-top: 4px; font-size: 17px; font-weight: 800; }
+    .bottom {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .explain {
+      line-height: 1.55;
+      color: var(--text);
+      font-size: 14px;
+    }
+    .explain .muted { color: var(--muted); }
+    .pill {
+      display: inline-block;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      background: rgba(124,199,255,0.12);
+      border: 1px solid rgba(124,199,255,0.35);
+      color: var(--accent);
+    }
+    .seq {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .seq span {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(100,120,190,0.22);
+      border-radius: 10px;
+      padding: 6px 8px;
+      color: var(--accent2);
+      font-size: 13px;
+    }
+    .circuit-wrap {
+      display: grid;
+      gap: 12px;
+    }
+    .note {
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    @media (max-width: 1040px) {
+      .grid, .bottom {
+        grid-template-columns: 1fr;
+      }
+      #planeCanvas { height: 560px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>SVPWM and Overmodulation Visualizer</h1>
+    <p class="sub">Pick an operating mode and watch how the reference vector moves relative to the inverter hexagon. The right side also shows the corresponding inverter switching state in sector 1 as the vector advances.</p>
+
+    <div class="grid">
+      <div class="card controls">
+        <div class="hd">Controls</div>
+        <div class="bd">
+          <div class="row">
+            <label for="mode">Operation</label>
+            <select id="mode">
+              <option value="linear">Linear SVPWM</option>
+              <option value="mode1">Overmodulation Mode 1</option>
+              <option value="mode2">Overmodulation Mode 2</option>
+              <option value="sixstep">Six-step</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <label for="angle">Electrical angle</label>
+            <input id="angle" type="range" min="0" max="360" value="20" step="1" />
+            <div class="value"><span>Angle</span><strong id="angleVal">20°</strong></div>
+          </div>
+
+          <div class="row">
+            <label for="speed">Rotation speed</label>
+            <input id="speed" type="range" min="5" max="240" value="45" step="5" />
+            <div class="value"><span>Playback</span><strong id="speedVal">45 deg/s</strong></div>
+          </div>
+
+          <div class="row">
+            <label for="m">Modulation index (SVPWM definition)</label>
+            <input id="m" type="range" min="0.6" max="1.155" value="0.95" step="0.001" />
+            <div class="value"><span>m = Vref / (Vdc/√3)</span><strong id="mVal">0.950</strong></div>
+          </div>
+
+          <div class="btn-row">
+            <button id="playBtn">Play</button>
+            <button id="presetBtn">Use mode preset</button>
+          </div>
+
+          <div class="stats">
+            <div class="stat"><div class="k">Region</div><div class="v" id="regionVal">Linear</div></div>
+            <div class="stat"><div class="k">Sector</div><div class="v" id="sectorVal">1</div></div>
+            <div class="stat"><div class="k">Corrected angle</div><div class="v" id="thetaStarVal">20.0°</div></div>
+            <div class="stat"><div class="k">Corrected |V|</div><div class="v" id="vStarVal">0.950 pu</div></div>
+          </div>
+
+          <div class="legend">
+            <div class="leg-item"><span class="swatch" style="background:#7cc7ff"></span> Ideal reference circle</div>
+            <div class="leg-item"><span class="swatch" style="background:#8dffb3"></span> Actual applied trajectory</div>
+            <div class="leg-item"><span class="swatch" style="background:#ffd27a"></span> Instantaneous ideal vector</div>
+            <div class="leg-item"><span class="swatch" style="background:#ff8f8f"></span> Instantaneous corrected vector</div>
+          </div>
+
+          <div class="note">
+            This uses the common SVPWM normalization where <b>m = 1</b> is the linear boundary and <b>m ≈ 1.1547</b> reaches the hexagon vertices (six-step limit).
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="hd">Voltage Vector in αβ Plane</div>
+        <div class="bd">
+          <canvas id="planeCanvas" width="900" height="700"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom">
+      <div class="card">
+        <div class="hd">Mode Explanation</div>
+        <div class="bd explain" id="explainBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="hd">Inverter Switching State</div>
+        <div class="bd circuit-wrap">
+          <canvas id="circuitCanvas" width="520" height="420"></canvas>
+          <div>
+            <div class="pill" id="statePill">State 100</div>
+            <div class="muted"><b>Representative sequence in the current PWM period</b></div>
+            <div class="seq" id="seqBox"></div>
+            <div class="note">
+              States are shown as <b>S<sub>a</sub>S<sub>b</sub>S<sub>c</sub></b>, where 1 means the upper device in that phase leg is ON and 0 means the lower device is ON. In linear SVPWM and overmodulation, the inverter still alternates between adjacent active vectors in a sector. In six-step it stays on one active vector for 60° and then jumps to the next.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const planeCanvas = document.getElementById('planeCanvas');
+    const planeCtx = planeCanvas.getContext('2d');
+    const circuitCanvas = document.getElementById('circuitCanvas');
+    const circuitCtx = circuitCanvas.getContext('2d');
+
+    const modeEl = document.getElementById('mode');
+    const angleEl = document.getElementById('angle');
+    const speedEl = document.getElementById('speed');
+    const mEl = document.getElementById('m');
+    const angleVal = document.getElementById('angleVal');
+    const speedVal = document.getElementById('speedVal');
+    const mVal = document.getElementById('mVal');
+    const regionVal = document.getElementById('regionVal');
+    const sectorVal = document.getElementById('sectorVal');
+    const thetaStarVal = document.getElementById('thetaStarVal');
+    const vStarVal = document.getElementById('vStarVal');
+    const explainBox = document.getElementById('explainBox');
+    const statePill = document.getElementById('statePill');
+    const seqBox = document.getElementById('seqBox');
+    const playBtn = document.getElementById('playBtn');
+    const presetBtn = document.getElementById('presetBtn');
+
+    const SQRT3 = Math.sqrt(3);
+    const M_MAX = 2 / SQRT3;
+    const MODE2_START = 1.10;
+    const PWM_CYCLES_PER_ELECTRICAL_CYCLE = 36;
+    const ACTIVE_STATES = ['100', '110', '010', '011', '001', '101'];
+
+    let anim = false;
+    let raf = null;
+    let lastTickTs = null;
+
+    function mod(a, n) { return ((a % n) + n) % n; }
+    function deg2rad(d) { return d * Math.PI / 180; }
+    function rad2deg(r) { return r * 180 / Math.PI; }
+    function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+
+    function sectorIndex(theta) {
+      return Math.floor(mod(theta, 2*Math.PI) / (Math.PI/3));
+    }
+
+    function localAngle(theta) {
+      const s = sectorIndex(theta);
+      return mod(theta, 2*Math.PI) - s * Math.PI / 3;
+    }
+
+    function hexRadiusFromPhi(phi) {
+      return 1 / Math.cos(phi - Math.PI/6);
+    }
+
+    function modePreset(mode) {
+      if (mode === 'linear') return 0.92;
+      if (mode === 'mode1') return 1.045;
+      if (mode === 'mode2') return 1.125;
+      return M_MAX;
+    }
+
+    function applyMode(theta, m, mode) {
+      const s = sectorIndex(theta);
+      const phi = localAngle(theta);
+      const rHex = hexRadiusFromPhi(phi);
+
+      let thetaStar = theta;
+      let rStar = m;
+      let regionName = 'Linear';
+
+      if (mode === 'linear') {
+        thetaStar = theta;
+        rStar = Math.min(m, 1);
+        regionName = 'Linear';
+      } else if (mode === 'mode1') {
+        thetaStar = theta;
+        rStar = Math.min(m, rHex);
+        regionName = 'Mode 1';
+      } else if (mode === 'mode2') {
+        const k = clamp((m - MODE2_START) / (M_MAX - MODE2_START), 0, 1);
+        const thetaH = k * (Math.PI / 6);
+        let phiStar;
+        if (phi < thetaH) phiStar = 0;
+        else if (phi > Math.PI / 3 - thetaH) phiStar = Math.PI / 3;
+        else phiStar = phi;
+        thetaStar = s * Math.PI / 3 + phiStar;
+        rStar = hexRadiusFromPhi(phiStar);
+        regionName = 'Mode 2';
+      } else {
+        const s6 = sectorIndex(theta);
+        thetaStar = s6 * Math.PI / 3;
+        rStar = M_MAX;
+        regionName = 'Six-step';
+      }
+
+      return { thetaStar, rStar, regionName, sector: s + 1, phi, rHex };
+    }
+
+    function pathPoints(mode, m, steps = 720) {
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const th = (i / steps) * 2 * Math.PI;
+        const rIdeal = m;
+        const corr = applyMode(th, m, mode);
+        pts.push({
+          xIdeal: rIdeal * Math.cos(th),
+          yIdeal: rIdeal * Math.sin(th),
+          x: corr.rStar * Math.cos(corr.thetaStar),
+          y: corr.rStar * Math.sin(corr.thetaStar)
+        });
+      }
+      return pts;
+    }
+
+    function currentSwitchingPattern(theta, m, mode) {
+      const s = sectorIndex(theta);
+      if (mode === 'sixstep') {
+        return {
+          currentState: ACTIVE_STATES[s],
+          sequence: ACTIVE_STATES,
+          currentIndex: s
+        };
+      }
+
+      const first = ACTIVE_STATES[s];
+      const second = ACTIVE_STATES[(s + 1) % 6];
+      const corr = applyMode(theta, m, mode);
+      const phiStar = clamp(corr.thetaStar - s * Math.PI / 3, 0, Math.PI / 3);
+
+      let t1 = corr.rStar * Math.sin(Math.PI / 3 - phiStar);
+      let t2 = corr.rStar * Math.sin(phiStar);
+      t1 = clamp(t1, 0, 1);
+      t2 = clamp(t2, 0, 1 - t1);
+      const t0 = Math.max(0, 1 - t1 - t2);
+
+      const sequence = ['000', first, second, '111', second, first, '000'];
+      const durations = [t0 / 4, t1 / 2, t2 / 2, t0 / 2, t2 / 2, t1 / 2, t0 / 4];
+      const pwmPhase = mod(theta * PWM_CYCLES_PER_ELECTRICAL_CYCLE / (2 * Math.PI), 1);
+
+      let acc = 0;
+      let currentIndex = sequence.length - 1;
+      for (let i = 0; i < durations.length; i++) {
+        acc += durations[i];
+        if (pwmPhase <= acc + 1e-9) {
+          currentIndex = i;
+          break;
+        }
+      }
+
+      return {
+        currentState: sequence[currentIndex],
+        sequence,
+        currentIndex
+      };
+    }
+
+    function drawPlane() {
+      const w = planeCanvas.width, h = planeCanvas.height;
+      planeCtx.clearRect(0,0,w,h);
+      const cx = w * 0.52;
+      const cy = h * 0.52;
+      const R = Math.min(w, h) * 0.30;
+      const mode = modeEl.value;
+      const theta = deg2rad(parseFloat(angleEl.value));
+      const m = parseFloat(mEl.value);
+      const corr = applyMode(theta, m, mode);
+
+      function toCanvas(x, y) {
+        return { x: cx + x * R, y: cy - y * R };
+      }
+
+      // grid circles
+      [0.5, 1.0, M_MAX].forEach((rr, i) => {
+        planeCtx.beginPath();
+        planeCtx.strokeStyle = i === 1 ? 'rgba(124,199,255,0.22)' : 'rgba(255,255,255,0.08)';
+        planeCtx.lineWidth = i === 1 ? 2 : 1;
+        planeCtx.arc(cx, cy, rr * R, 0, 2*Math.PI);
+        planeCtx.stroke();
+      });
+
+      // axes
+      planeCtx.strokeStyle = 'rgba(255,255,255,0.12)';
+      planeCtx.lineWidth = 1.2;
+      planeCtx.beginPath(); planeCtx.moveTo(40, cy); planeCtx.lineTo(w-40, cy); planeCtx.stroke();
+      planeCtx.beginPath(); planeCtx.moveTo(cx, 30); planeCtx.lineTo(cx, h-30); planeCtx.stroke();
+
+      // alpha beta labels
+      planeCtx.fillStyle = '#b9c8f1';
+      planeCtx.font = '15px Inter, Arial';
+      planeCtx.fillText('α', w-32, cy-10);
+      planeCtx.fillText('β', cx+10, 26);
+
+      // hexagon
+      planeCtx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const ang = k * Math.PI/3;
+        const p = toCanvas(M_MAX*Math.cos(ang), M_MAX*Math.sin(ang));
+        if (k === 0) planeCtx.moveTo(p.x, p.y);
+        else planeCtx.lineTo(p.x, p.y);
+      }
+      planeCtx.closePath();
+      planeCtx.strokeStyle = 'rgba(255,255,255,0.55)';
+      planeCtx.lineWidth = 2.2;
+      planeCtx.stroke();
+
+      // side labels / active vectors
+      for (let k = 0; k < 6; k++) {
+        const ang = k * Math.PI/3;
+        const p = toCanvas(M_MAX*Math.cos(ang), M_MAX*Math.sin(ang));
+        planeCtx.fillStyle = '#d7e0ff';
+        planeCtx.beginPath(); planeCtx.arc(p.x, p.y, 4.2, 0, 2*Math.PI); planeCtx.fill();
+        planeCtx.fillStyle = '#9fb0df';
+        planeCtx.font = '12px Inter, Arial';
+        planeCtx.fillText(ACTIVE_STATES[k], p.x + 7, p.y - 7);
+      }
+
+      // ideal circle
+      planeCtx.beginPath();
+      planeCtx.strokeStyle = 'rgba(124,199,255,0.95)';
+      planeCtx.lineWidth = 2.2;
+      planeCtx.arc(cx, cy, m * R, 0, 2*Math.PI);
+      planeCtx.stroke();
+
+      // actual path
+      const pts = pathPoints(mode, m);
+      planeCtx.beginPath();
+      pts.forEach((pt, i) => {
+        const p = toCanvas(pt.x, pt.y);
+        if (i === 0) planeCtx.moveTo(p.x, p.y);
+        else planeCtx.lineTo(p.x, p.y);
+      });
+      planeCtx.strokeStyle = 'rgba(141,255,179,0.95)';
+      planeCtx.lineWidth = 3.1;
+      planeCtx.stroke();
+
+      // ideal instantaneous vector
+      const pIdeal = toCanvas(m*Math.cos(theta), m*Math.sin(theta));
+      planeCtx.beginPath();
+      planeCtx.moveTo(cx, cy); planeCtx.lineTo(pIdeal.x, pIdeal.y);
+      planeCtx.strokeStyle = 'rgba(255,210,122,0.98)';
+      planeCtx.lineWidth = 2.5;
+      planeCtx.stroke();
+      planeCtx.beginPath(); planeCtx.arc(pIdeal.x, pIdeal.y, 5, 0, 2*Math.PI);
+      planeCtx.fillStyle = 'rgba(255,210,122,1)'; planeCtx.fill();
+
+      // corrected instantaneous vector
+      const pStar = toCanvas(corr.rStar*Math.cos(corr.thetaStar), corr.rStar*Math.sin(corr.thetaStar));
+      planeCtx.beginPath();
+      planeCtx.moveTo(cx, cy); planeCtx.lineTo(pStar.x, pStar.y);
+      planeCtx.strokeStyle = 'rgba(255,143,143,0.98)';
+      planeCtx.lineWidth = 3.3;
+      planeCtx.stroke();
+      planeCtx.beginPath(); planeCtx.arc(pStar.x, pStar.y, 5.8, 0, 2*Math.PI);
+      planeCtx.fillStyle = 'rgba(255,143,143,1)'; planeCtx.fill();
+
+      // sector rays
+      for (let k = 0; k < 6; k++) {
+        const p = toCanvas(M_MAX*Math.cos(k*Math.PI/3), M_MAX*Math.sin(k*Math.PI/3));
+        planeCtx.beginPath();
+        planeCtx.moveTo(cx, cy); planeCtx.lineTo(p.x, p.y);
+        planeCtx.strokeStyle = 'rgba(255,255,255,0.09)';
+        planeCtx.lineWidth = 1;
+        planeCtx.stroke();
+      }
+
+      // labels
+      planeCtx.fillStyle = '#dfe7ff';
+      planeCtx.font = 'bold 15px Inter, Arial';
+      planeCtx.fillText('Hexagon boundary', 42, 44);
+      planeCtx.fillStyle = '#7cc7ff';
+      planeCtx.fillText('Ideal reference', 42, 67);
+      planeCtx.fillStyle = '#8dffb3';
+      planeCtx.fillText('Applied trajectory', 42, 90);
+
+      // update panels
+      angleVal.textContent = `${parseFloat(angleEl.value).toFixed(0)}°`;
+      speedVal.textContent = `${parseFloat(speedEl.value).toFixed(0)} deg/s`;
+      mVal.textContent = `${m.toFixed(3)}`;
+      regionVal.textContent = corr.regionName;
+      sectorVal.textContent = `${corr.sector}`;
+      thetaStarVal.textContent = `${rad2deg(corr.thetaStar).toFixed(1)}°`;
+      vStarVal.textContent = `${corr.rStar.toFixed(3)} pu`;
+    }
+
+    function drawCircuit() {
+      const w = circuitCanvas.width, h = circuitCanvas.height;
+      circuitCtx.clearRect(0,0,w,h);
+      const mode = modeEl.value;
+      const theta = deg2rad(parseFloat(angleEl.value));
+      const m = parseFloat(mEl.value);
+      const pattern = currentSwitchingPattern(theta, m, mode);
+      const currentState = pattern.currentState;
+      statePill.textContent = `State ${currentState}`;
+      seqBox.innerHTML = '';
+      pattern.sequence.forEach((s, i) => {
+        const span = document.createElement('span');
+        span.textContent = s;
+        if (i === pattern.currentIndex) {
+          span.style.borderColor = 'rgba(141,255,179,0.55)';
+          span.style.background = 'rgba(141,255,179,0.12)';
+          span.style.color = '#d9ffe7';
+        }
+        seqBox.appendChild(span);
+      });
+
+      const bits = currentState.split('').map(x => Number(x));
+      const left = 80, top = 55, legGap = 135, railTop = 36, railBot = 360;
+      const upperY = 120, midY = 210, lowerY = 300;
+
+      // rails
+      circuitCtx.strokeStyle = 'rgba(255,255,255,0.35)';
+      circuitCtx.lineWidth = 3;
+      circuitCtx.beginPath(); circuitCtx.moveTo(40, railTop); circuitCtx.lineTo(w-40, railTop); circuitCtx.stroke();
+      circuitCtx.beginPath(); circuitCtx.moveTo(40, railBot); circuitCtx.lineTo(w-40, railBot); circuitCtx.stroke();
+      circuitCtx.fillStyle = '#dfe7ff';
+      circuitCtx.font = '14px Inter, Arial';
+      circuitCtx.fillText('+Vdc', 18, railTop + 5);
+      circuitCtx.fillText('-Vdc', 18, railBot + 5);
+
+      ['A','B','C'].forEach((ph, i) => {
+        const x = left + i * legGap;
+        // vertical conductor
+        circuitCtx.strokeStyle = 'rgba(255,255,255,0.22)';
+        circuitCtx.lineWidth = 4;
+        circuitCtx.beginPath(); circuitCtx.moveTo(x, railTop); circuitCtx.lineTo(x, railBot); circuitCtx.stroke();
+
+        // upper switch
+        drawSwitch(x, upperY, bits[i] === 1, `${ph}H`);
+        // lower switch
+        drawSwitch(x, lowerY, bits[i] === 0, `${ph}L`);
+
+        // phase node
+        circuitCtx.beginPath();
+        circuitCtx.arc(x, midY, 8, 0, 2*Math.PI);
+        circuitCtx.fillStyle = '#ffd27a';
+        circuitCtx.fill();
+        circuitCtx.fillStyle = '#dfe7ff';
+        circuitCtx.fillText(`${ph}`, x - 4, midY + 28);
+
+        // output arrow to motor
+        circuitCtx.strokeStyle = 'rgba(124,199,255,0.65)';
+        circuitCtx.lineWidth = 2;
+        circuitCtx.beginPath(); circuitCtx.moveTo(x, midY); circuitCtx.lineTo(x + 48, midY); circuitCtx.stroke();
+        circuitCtx.beginPath();
+        circuitCtx.moveTo(x + 48, midY); circuitCtx.lineTo(x + 39, midY - 6); circuitCtx.lineTo(x + 39, midY + 6); circuitCtx.closePath();
+        circuitCtx.fillStyle = 'rgba(124,199,255,0.85)';
+        circuitCtx.fill();
+      });
+
+      function drawSwitch(x, y, on, label) {
+        const bw = 42, bh = 28;
+        circuitCtx.beginPath();
+        roundRect(circuitCtx, x - bw/2, y - bh/2, bw, bh, 8);
+        circuitCtx.fillStyle = on ? 'rgba(141,255,179,0.18)' : 'rgba(255,143,143,0.10)';
+        circuitCtx.fill();
+        circuitCtx.strokeStyle = on ? 'rgba(141,255,179,0.95)' : 'rgba(255,143,143,0.75)';
+        circuitCtx.lineWidth = 2;
+        circuitCtx.stroke();
+        circuitCtx.fillStyle = on ? '#d9ffe7' : '#ffd2d2';
+        circuitCtx.font = '12px Inter, Arial';
+        circuitCtx.fillText(on ? 'ON' : 'OFF', x - 12, y + 4);
+        circuitCtx.fillStyle = '#aebde8';
+        circuitCtx.fillText(label, x - 13, y - 22);
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        ctx.moveTo(x+r, y);
+        ctx.arcTo(x+w, y, x+w, y+h, r);
+        ctx.arcTo(x+w, y+h, x, y+h, r);
+        ctx.arcTo(x, y+h, x, y, r);
+        ctx.arcTo(x, y, x+w, y, r);
+      }
+    }
+
+    function updateExplain() {
+      const mode = modeEl.value;
+      let html = '';
+      if (mode === 'linear') {
+        html = `
+          <div class="pill">Linear operation</div>
+          <div><b>Math:</b> the requested reference vector stays inside the inscribed circle of the hexagon, so no correction is needed.</div>
+          <div style="margin-top:8px"><code>θ* = θ</code>, <code>|V|* = |Vref|</code></div>
+          <div style="margin-top:10px" class="muted">The inverter synthesizes the voltage using two adjacent active vectors and zero vectors. The output tracks the commanded sinusoidal vector linearly.</div>
+        `;
+      } else if (mode === 'mode1') {
+        html = `
+          <div class="pill">Overmodulation Mode 1</div>
+          <div><b>Main idea:</b> keep the angle, but clip the magnitude only when the requested vector exceeds the hexagon.</div>
+          <div style="margin-top:8px"><code>θ* = θ</code></div>
+          <div style="margin-top:6px"><code>|V|* = min(|Vref|, Vhex(φ))</code></div>
+          <div style="margin-top:10px" class="muted">So the actual trajectory is partly circular and partly sliding on a hexagon side. Zero-vector time shrinks in the parts where the reference touches the limit.</div>
+        `;
+      } else if (mode === 'mode2') {
+        html = `
+          <div class="pill">Overmodulation Mode 2</div>
+          <div><b>Main idea:</b> modify both angle and magnitude. Near the start and end of each 60° sector, the vector angle is held so the average output moves toward a hexagon-like and then six-step waveform.</div>
+          <div style="margin-top:8px"><code>φ* = 0, φ, or π/3</code> depending on the hold angle</div>
+          <div style="margin-top:6px"><code>θ* = sector·π/3 + φ*</code></div>
+          <div style="margin-top:6px"><code>|V|* = Vhex(φ*)</code></div>
+          <div style="margin-top:10px" class="muted">This reduces zero-vector use strongly. The path follows the hexagon much more, and distortion increases, but the available fundamental voltage also increases.</div>
+        `;
+      } else {
+        html = `
+          <div class="pill">Six-step operation</div>
+          <div><b>Main idea:</b> no PWM interpolation. The inverter applies one active state for each 60° interval and then jumps to the next active state.</div>
+          <div style="margin-top:8px"><code>θ*</code> is locked to the sector boundary direction</div>
+          <div style="margin-top:6px"><code>|V|* = 2/√3</code> in this normalized view</div>
+          <div style="margin-top:10px" class="muted">The space vector jumps between the six hexagon vertices. This gives the maximum voltage utilization and the highest harmonic distortion.</div>
+        `;
+      }
+      explainBox.innerHTML = html;
+    }
+
+    function render() {
+      drawPlane();
+      drawCircuit();
+      updateExplain();
+    }
+
+    function setModePreset() {
+      const mode = modeEl.value;
+      const target = modePreset(mode);
+      mEl.value = target.toFixed(3);
+      render();
+    }
+
+    modeEl.addEventListener('change', () => {
+      setModePreset();
+      render();
+    });
+    angleEl.addEventListener('input', render);
+    speedEl.addEventListener('input', render);
+    mEl.addEventListener('input', render);
+    presetBtn.addEventListener('click', setModePreset);
+
+    playBtn.addEventListener('click', () => {
+      anim = !anim;
+      playBtn.textContent = anim ? 'Pause' : 'Play';
+      if (anim) {
+        lastTickTs = null;
+        raf = requestAnimationFrame(tick);
+      }
+      else if (raf) {
+        cancelAnimationFrame(raf);
+        raf = null;
+        lastTickTs = null;
+      }
+    });
+
+    function tick(ts) {
+      if (!anim) return;
+      if (lastTickTs == null) lastTickTs = ts;
+      const dt = Math.min((ts - lastTickTs) / 1000, 0.1);
+      lastTickTs = ts;
+      const speedDegPerSec = parseFloat(speedEl.value);
+      const next = (parseFloat(angleEl.value) + speedDegPerSec * dt) % 360;
+      angleEl.value = next.toFixed(1);
+      render();
+      raf = requestAnimationFrame(tick);
+    }
+
+    setModePreset();
+    render();
+  </script>
+</body>
+</html>
